@@ -1,5 +1,6 @@
 # Used instead of every other join config on a player's first join, when
-# first-join-config-enabled is true in config.toml.
+# first-join-config-enabled is true in config.toml. Its commands run once for every new
+# player, also one hidden from others: announce in "broadcasts", not with a command.
 
 [join]
 messages = [

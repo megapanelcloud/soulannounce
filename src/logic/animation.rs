@@ -185,6 +185,15 @@ pub fn animated(template: &str) -> bool {
     template.contains("{animate:")
 }
 
+/// Whether a template holds random colours, which differ from display to display.
+pub fn random(template: &str) -> bool {
+    let word = b"randomcolor";
+    template
+        .as_bytes()
+        .windows(word.len())
+        .any(|w| w.eq_ignore_ascii_case(word))
+}
+
 /// The template as it looks in a frame. Tags of unknown kinds stay as written. `seed` makes
 /// the random colours of one display.
 pub fn frame(template: &str, frame: u64, seed: u64) -> String {

@@ -153,16 +153,13 @@ fn announce_join(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, number: u64) -> 
     };
     let settings = core.settings();
     let seen = visibility::of(player)?;
-    // Taken off before anything runs, so that it never runs twice.
-    if pending.chosen.contains(&Chosen::FirstJoin) {
-        ctx.entity(player).remove_data(FIRST_JOIN_DUE)?;
-    }
     let target = Target {
         uuid: player,
         name: &pending.name,
     };
     let mut vars = Vars::of(player, &pending.name, player);
-    for file in pending.chosen.iter().filter_map(|c| c.file(&settings)) {
+    let configs = pending.chosen.iter();
+    for (chosen, file) in configs.filter_map(|c| Some((c, c.file(&settings)?))) {
         for &viewer in seen.by.iter().filter(|v| may_read(file, **v)) {
             vars.read_by(viewer);
             deliver::chat(&settings, viewer, &file.join.broadcasts, &vars);
@@ -174,11 +171,33 @@ fn announce_join(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, number: u64) -> 
                 join.randomize_broadcast_sounds,
             );
         }
-        if !seen.hidden {
+        if runs_commands(chosen, seen.hidden) {
             commands::console(core, &file.join.commands, Some(target));
             commands::as_player(core, ctx, &file.join.as_player_commands, target);
         }
     }
+    if pending.chosen.contains(&Chosen::FirstJoin) {
+        first_join_done(ctx, player)?;
+    }
+    Ok(())
+}
+
+/// Whether a join config runs its commands. Those of a first join come once in a player's
+/// life, so also for a player somebody cannot see: any viewer can hide any player.
+fn runs_commands(chosen: &Chosen, hidden: bool) -> bool {
+    *chosen == Chosen::FirstJoin || !hidden
+}
+
+/// Notes that the first join is over, only after its commands ran: until then the next join
+/// counts as the first one.
+fn first_join_done(ctx: &Ctx<'_>, player: Uuid) -> Result<()> {
+    if ctx.entity(player).remove_data(FIRST_JOIN_DUE).is_ok() {
+        return Ok(());
+    }
+    // A command moved the player to another owner: taken off there.
+    scheduler::run_on(Owner::of_entity(player), 0, move |ctx| {
+        ctx.entity(player).remove_data(FIRST_JOIN_DUE)
+    })?;
     Ok(())
 }
 

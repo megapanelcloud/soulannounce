@@ -11,9 +11,10 @@ use soulshale_plugin::{Player, Result, Text, Uuid};
 use crate::config::{ActionBar, BossBar as BarSettings, Overlay, Title};
 use crate::core::{Core, lock};
 use crate::logic::animation::animated;
+use crate::logic::frames::Frames;
 use crate::logic::pacing;
 use crate::logic::running::{Running, Shown};
-use crate::render::{self, Frame, Vars};
+use crate::render::{self, Frame, Roster, Vars};
 
 /// Ticks a title stays after it was last sent.
 const TITLE_HOLD: i32 = 4;
@@ -143,7 +144,14 @@ pub fn boss_bar(core: &Arc<Core>, player: Uuid, settings: &BarSettings, vars: &V
     }
 }
 
-fn step_title(core: &Core, d: &Display, title: &Title) -> Result<bool> {
+/// What the displays of one tick share.
+#[derive(Default)]
+struct Shared {
+    texts: Frames<Text>,
+    roster: Roster,
+}
+
+fn step_title(core: &Core, d: &Display, title: &Title, shared: &mut Shared) -> Result<bool> {
     let settings = core.settings();
     let frame = Frame {
         number: d.lived + 1,
@@ -151,10 +159,12 @@ fn step_title(core: &Core, d: &Display, title: &Title) -> Result<bool> {
     };
     let fade_in = u64::from(title.fade_in_seconds) * 20;
     let life = fade_in + u64::from(title.duration_seconds) * 20;
-    let send = |fade_in: i32, fade_out: i32| {
+    let mut send = |fade_in: i32, fade_out: i32| {
+        let mut built =
+            |source: &str| render::shared(&mut shared.texts, &settings, source, &d.vars, frame);
         Player::new(d.player).title(
-            &render::text(&settings, &title.title, &d.vars, frame),
-            &render::text(&settings, &title.subtitle, &d.vars, frame),
+            &built(&title.title),
+            &built(&title.subtitle),
             fade_in,
             TITLE_HOLD,
             fade_out,
@@ -174,7 +184,7 @@ fn step_title(core: &Core, d: &Display, title: &Title) -> Result<bool> {
     Ok(true)
 }
 
-fn step_action_bar(core: &Core, d: &Display, bar: &ActionBar) -> Result<bool> {
+fn step_action_bar(core: &Core, d: &Display, bar: &ActionBar, shared: &mut Shared) -> Result<bool> {
     let player = Player::new(d.player);
     if d.lived >= u64::from(bar.duration_seconds) * 20 {
         if !bar.enable_fade_out {
@@ -189,7 +199,9 @@ fn step_action_bar(core: &Core, d: &Display, bar: &ActionBar) -> Result<bool> {
             number: d.lived + 1,
             seed: d.seed,
         };
-        player.action_bar(render::text(&core.settings(), &bar.text, &d.vars, frame))?;
+        let settings = core.settings();
+        let text = render::shared(&mut shared.texts, &settings, &bar.text, &d.vars, frame);
+        player.action_bar(text)?;
     }
     Ok(true)
 }
@@ -228,6 +240,7 @@ fn step_boss_bar(
     d: &Display,
     bar_settings: &BarSettings,
     bar: &mut Option<BossBar>,
+    shared: &mut Shared,
 ) -> Result<bool> {
     let life = u64::from(bar_settings.duration_seconds) * 20;
     if d.lived >= life {
@@ -238,7 +251,10 @@ fn step_boss_bar(
         number: d.lived + 1,
         seed: d.seed,
     };
-    let name = || render::text(&settings, &bar_settings.text, &d.vars, frame);
+    let mut name = || {
+        let source = &bar_settings.text;
+        render::shared(&mut shared.texts, &settings, source, &d.vars, frame)
+    };
     let colored = || {
         let word = render::word(&settings, &bar_settings.color, &d.vars, frame);
         color(core, &word)
@@ -274,15 +290,16 @@ fn step_boss_bar(
 }
 
 /// Shows the next frame; `false` when the display is over.
-fn step(core: &Core, d: &mut Display) -> bool {
+fn step(core: &Core, d: &mut Display, shared: &mut Shared) -> bool {
+    d.vars.among(&shared.roster);
     if pacing::refresh_due(d.lived, d.phase) {
         d.vars.forget();
     }
     let mut kind = std::mem::replace(&mut d.kind, Kind::Title(Title::default()));
     let result = match &mut kind {
-        Kind::Title(title) => step_title(core, d, title),
-        Kind::ActionBar(bar) => step_action_bar(core, d, bar),
-        Kind::BossBar { settings, bar } => step_boss_bar(core, d, settings, bar),
+        Kind::Title(title) => step_title(core, d, title, shared),
+        Kind::ActionBar(bar) => step_action_bar(core, d, bar, shared),
+        Kind::BossBar { settings, bar } => step_boss_bar(core, d, settings, bar, shared),
     };
     d.kind = kind;
     d.lived += 1;
@@ -306,11 +323,12 @@ fn remove_bar(d: &mut Display) {
 pub fn tick(core: &Core) {
     let running = lock(&core.displays).running.take();
     let mut kept = Vec::with_capacity(running.len());
+    let mut shared = Shared::default();
     for mut display in running {
         if !lock(&core.displays).current(&display) {
             continue;
         }
-        if step(core, &mut display) {
+        if step(core, &mut display, &mut shared) {
             kept.push(display);
         }
     }

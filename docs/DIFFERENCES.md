@@ -31,7 +31,7 @@ SoulAnnounce follows AnnouncerPlus, but it is not a drop-in replacement.
 - `send` and `broadcast` reach players hidden from the sender, but do not count them. A `send`
   that reaches only such players answers like a name nobody has.
 - Vanished players: who may see a player decides who is told. When someone cannot see the player,
-  join and leave commands are not run.
+  join and leave commands are not run, except those of the first join.
 - The others are told of a join after five ticks.
 - A plugin that only empties the server's join or leave message does not silence these messages.
   Switch `join-features` or `quit-features` off instead.

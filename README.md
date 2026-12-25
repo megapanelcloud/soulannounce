@@ -119,7 +119,10 @@ Every setting, the animations and the rules for commands are in
 
 A command in a config file runs with full rights when the console runs it. So only `{player}`,
 `{uuid}` and `{world}` are filled into commands, and `{player}` only for names made of letters,
-digits and `_`. Commands of a join or leave are not run for a player who is hidden from someone.
+digits and `_`. Commands of a join or leave are not run for a player who is hidden from someone,
+with one exception: the commands of `first-join.toml` run for every new player, once. Put
+announcements into `broadcasts`, which only reach those who can see the player, not into those
+commands.
 
 ## Placeholders
 

@@ -2,14 +2,36 @@
 //! markup, values back, centring.
 
 use std::cell::{OnceCell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, OnceLock};
 
 use serde_json::{Value, json};
 use soulshale_plugin::{Player, Text, Uuid, World, server, services};
 
 use crate::config::Settings;
-use crate::logic::template::{self, Token};
-use crate::logic::{animation, center, console};
+use crate::logic::frames::{Frames, Key};
+use crate::logic::template::{self, Token, Values};
+use crate::logic::{animation, center, console, roster};
+
+/// The online players, listed once for all the texts that share it.
+#[derive(Debug, Clone, Default)]
+pub struct Roster(Arc<OnceLock<HashSet<u128>>>);
+
+fn ids(players: &[Player]) -> HashSet<u128> {
+    players.iter().map(|p| p.uuid().to_u128()).collect()
+}
+
+impl Roster {
+    /// A list that is already at hand, for readers on other threads.
+    pub fn of(players: &[Player]) -> Roster {
+        Roster(Arc::new(OnceLock::from(ids(players))))
+    }
+
+    fn players(&self) -> &HashSet<u128> {
+        self.0
+            .get_or_init(|| ids(&Player::online().unwrap_or_default()))
+    }
+}
 
 /// Whose values a text shows.
 #[derive(Debug, Clone, Default)]
@@ -23,6 +45,7 @@ pub struct Vars {
     gone: Option<Uuid>,
     /// Online players and the most that fit, asked for when a text first needs them.
     online: OnceCell<usize>,
+    roster: Roster,
     max: OnceCell<u32>,
     world: OnceCell<Option<String>>,
     /// Placeholders of other plugins, asked for once until [`Vars::forget`].
@@ -30,19 +53,14 @@ pub struct Vars {
 }
 
 /// The online players `reader` may see, without `gone`.
-fn count(reader: Option<Uuid>, gone: Option<Uuid>) -> usize {
-    let mut left_out: Vec<u128> = reader
+fn count(online: &Roster, reader: Option<Uuid>, gone: Option<Uuid>) -> usize {
+    let hidden: Vec<u128> = reader
         .and_then(|r| Player::new(r).hidden().ok())
         .unwrap_or_default()
         .into_iter()
         .map(Uuid::to_u128)
         .collect();
-    left_out.extend(gone.map(Uuid::to_u128));
-    Player::online().map_or(0, |all| {
-        all.iter()
-            .filter(|p| !left_out.contains(&p.uuid().to_u128()))
-            .count()
-    })
+    roster::count(online.players(), &hidden, gone.map(Uuid::to_u128))
 }
 
 impl Vars {
@@ -62,6 +80,11 @@ impl Vars {
             gone: self.player,
             ..self
         }
+    }
+
+    /// Takes the online players from a list shared with other texts.
+    pub fn among(&mut self, roster: &Roster) {
+        self.roster = roster.clone();
     }
 
     /// Hands the same texts to another reader. What is known about the player stays, so that a
@@ -107,7 +130,7 @@ impl Vars {
             Token::BuiltIn("world") => self.world(),
             Token::BuiltIn("online") => Some(
                 self.online
-                    .get_or_init(|| count(self.reader, self.gone))
+                    .get_or_init(|| count(&self.roster, self.reader, self.gone))
                     .to_string(),
             ),
             Token::BuiltIn("max") => Some(
@@ -137,15 +160,20 @@ impl Frame {
     pub const FIRST: Frame = Frame { number: 1, seed: 0 };
 }
 
-/// The component of a config text as JSON.
-fn component(settings: &Settings, text: &str, vars: &Vars, frame: Frame) -> Value {
+/// A config text with the values of one reader stood in.
+fn filled(settings: &Settings, text: &str, vars: &Vars) -> (String, Values, bool) {
     let expanded = template::expand(text, &settings.main.placeholders);
     let (expanded, centred) = match expanded.strip_prefix("<center>") {
         Some(rest) => (rest.to_owned(), true),
         None => (expanded, false),
     };
     let (filled, values) = template::fill(&expanded, |token| vars.lookup(token));
-    let shown = animation::frame(&filled, frame.number, frame.seed);
+    (filled, values, centred)
+}
+
+/// The component of a filled text as JSON.
+fn built(filled: &str, values: &Values, centred: bool, frame: Frame) -> Value {
+    let shown = animation::frame(filled, frame.number, frame.seed);
     let parsed = Text::mini(&shown);
     let mut component = if parsed.is_json() {
         serde_json::from_str(parsed.as_str()).unwrap_or_else(|_| json!({"text": shown}))
@@ -160,9 +188,30 @@ fn component(settings: &Settings, text: &str, vars: &Vars, frame: Frame) -> Valu
     component
 }
 
+/// The component of a config text as JSON.
+fn component(settings: &Settings, text: &str, vars: &Vars, frame: Frame) -> Value {
+    let (filled, values, centred) = filled(settings, text, vars);
+    built(&filled, &values, centred, frame)
+}
+
 /// The text of a frame.
 pub fn text(settings: &Settings, source: &str, vars: &Vars, frame: Frame) -> Text {
     Text::json(component(settings, source, vars, frame).to_string())
+}
+
+/// The same for a display: built once for all who see the same in this tick.
+pub fn shared(
+    frames: &mut Frames<Text>,
+    settings: &Settings,
+    source: &str,
+    vars: &Vars,
+    frame: Frame,
+) -> Text {
+    let (filled, values, centred) = filled(settings, source, vars);
+    let key = Key::new(filled, values, centred, frame.number, frame.seed);
+    frames.get(key, |key| {
+        Text::json(built(&key.filled, &key.values, key.centred, frame).to_string())
+    })
 }
 
 /// Two texts as one, on two lines (a toast's header and footer).

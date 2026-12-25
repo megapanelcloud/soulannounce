@@ -8,7 +8,7 @@ use crate::config::{MessageFile, Settings};
 use crate::core::{Core, lock};
 use crate::game::commands::{self, Target};
 use crate::game::deliver;
-use crate::render::Vars;
+use crate::render::{Roster, Vars};
 
 /// One message of one config, for one receiving player; on its owner.
 fn to_player(
@@ -18,12 +18,14 @@ fn to_player(
     file: &MessageFile,
     index: usize,
     player: Uuid,
+    online: &Roster,
 ) -> Result<()> {
     let Some(message) = file.messages.get(index) else {
         return Ok(());
     };
     let name = Player::new(player).name()?;
-    let vars = Vars::of(player, &name, player);
+    let mut vars = Vars::of(player, &name, player);
+    vars.among(online);
     deliver::chat(settings, player, &message.text, &vars);
     deliver::sounds(core, player, &message.sounds, message.randomize_sounds);
     deliver::elements(core, player, &message.elements(), &vars);
@@ -46,17 +48,20 @@ fn send(core: &Arc<Core>, config: &str, index: usize) -> Result<()> {
         return Ok(());
     };
     let node = format!("soulannounce.messages.{config}");
-    for player in Player::online()? {
+    let players = Player::online()?;
+    let online = Roster::of(&players);
+    for player in players {
         if !player.has_permission(&node).unwrap_or(false) {
             continue;
         }
         let uuid = player.uuid();
         let core = Arc::clone(core);
         let config = config.to_owned();
+        let online = online.clone();
         scheduler::run_on(Owner::of_entity(uuid), 0, move |ctx| {
             let settings = core.settings();
             match settings.messages.get(&config) {
-                Some(file) => to_player(&core, ctx, &settings, file, index, uuid),
+                Some(file) => to_player(&core, ctx, &settings, file, index, uuid, &online),
                 None => Ok(()),
             }
         })?;

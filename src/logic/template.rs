@@ -29,7 +29,7 @@ pub enum Token<'a> {
 }
 
 /// The values a filled template stands in for.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq, Eq, Hash)]
 pub struct Values(Vec<char>);
 
 fn stand_in(at: usize) -> Option<char> {
@@ -42,12 +42,17 @@ fn position(c: char) -> Option<usize> {
     usize::try_from(at).ok().filter(|at| *at < ROOM)
 }
 
+/// The letters that make a colour or format code after `&`.
+const CODES: &str = "0123456789abcdefklmnorxABCDEFKLMNORX";
+
 /// A value as plain text: no legacy colour codes, no line breaks or other control
-/// characters, no stand-ins, at most 256 characters.
+/// characters, no stand-ins, at most 256 characters. An `&` inside a word ("Q&A") is text,
+/// unless the value already carried an `&` code.
 pub fn clean(value: &str) -> String {
     let mut out = String::new();
     let mut chars = value.chars().peekable();
     let mut kept = 0;
+    let mut coloured = false;
     while let Some(c) = chars.next() {
         if kept >= LONGEST_VALUE {
             break;
@@ -57,16 +62,17 @@ pub fn clean(value: &str) -> String {
             continue;
         }
         if c == '&' {
-            let next = chars.peek().copied();
-            if next == Some('#') {
-                let mut rest = chars.clone();
-                rest.next();
-                if (0..6).all(|_| rest.next().is_some_and(|c| c.is_ascii_hexdigit())) {
-                    chars = rest;
-                    continue;
+            let mut rest = chars.clone();
+            let code = match rest.next() {
+                Some('#') => (0..6).all(|_| rest.next().is_some_and(|c| c.is_ascii_hexdigit())),
+                Some(letter) if CODES.contains(letter) => {
+                    coloured || !out.ends_with(char::is_alphanumeric)
                 }
-            } else if next.is_some_and(|n| "0123456789abcdefklmnorxABCDEFKLMNORX".contains(n)) {
-                chars.next();
+                _ => false,
+            };
+            if code {
+                chars = rest;
+                coloured = true;
                 continue;
             }
         }

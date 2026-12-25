@@ -1,4 +1,4 @@
-use super::{Chosen, chosen, replaces_message};
+use super::{Chosen, chosen, replaces_message, runs_commands};
 use crate::config::{JoinFile, Settings, Weighted};
 use crate::logic::rng::Rng;
 
@@ -63,4 +63,13 @@ fn a_broken_file_leaves_the_servers_message_when_no_own_one_comes() {
     assert!(replaces_message(true, true, false));
     assert!(replaces_message(true, false, true));
     assert!(!replaces_message(true, false, false));
+}
+
+#[test]
+fn a_hidden_player_keeps_only_the_commands_of_the_first_join() {
+    assert!(runs_commands(&Chosen::FirstJoin, true));
+    assert!(runs_commands(&Chosen::FirstJoin, false));
+    let named = Chosen::Named("vip".to_owned());
+    assert!(!runs_commands(&named, true));
+    assert!(runs_commands(&named, false));
 }

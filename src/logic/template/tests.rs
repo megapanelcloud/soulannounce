@@ -54,6 +54,17 @@ fn values_lose_codes_and_line_breaks() {
 }
 
 #[test]
+fn an_ampersand_inside_a_word_is_text() {
+    for text in ["Q&A", "AT&T and R&D", "M&M's", "rock&roll &"] {
+        assert_eq!(clean(text), text);
+    }
+    assert_eq!(clean("[&6VIP&7] Q & &aA"), "[VIP] Q & A");
+    assert_eq!(clean("&aOn&rline"), "Online");
+    assert_eq!(clean("Gold&#ff8800en&r"), "Golden");
+    assert_eq!(clean("§6Q&A"), "Q&A");
+}
+
+#[test]
 fn what_a_click_runs_gets_only_name_characters() {
     let (filled, values) = fill("{player}", |_| Some("a b;/op x".to_owned()));
     let mut component = json!({

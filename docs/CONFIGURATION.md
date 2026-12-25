@@ -89,7 +89,10 @@ Timed announcements pause while the server sleeps.
 The others are told five ticks after the join, so that a vanish plugin has hidden the player by
 then. A player who leaves before that is announced neither way.
 
-`first-join.toml` has the same format. When a player leaves (or the server stops) before the
+`first-join.toml` has the same format. Its `commands` and `as-player-commands` run once for every
+new player, also one hidden from somebody: any viewer can hide any player, and a starter kit must
+not be lost to that. A command such as `say` would therefore name a vanished new player; put
+announcements into `broadcasts`. When a player leaves (or the server stops) before the
 others were told of the first join, the next join counts as the first one again, so that its
 messages and commands are not lost. Also after a crash before the new player was saved for the
 first time, the next join counts as the first one, so first-join commands run again. Keep that
@@ -148,7 +151,8 @@ So a slow placeholder of another plugin does not slow down every tick.
 
 Values are inserted as plain text of at most 256 characters: legacy colour codes are removed and
 MiniMessage tags in them show as typed. Inside the command of a click event only letters,
-digits, `_`, `.` and `-` of a value are kept. An unknown placeholder stays as written.
+digits, `_`, `.` and `-` of a value are kept. An unknown placeholder stays as written. An `&` inside a
+word, as in "Q&A", is text and stays, unless the same value already carried an `&` colour code.
 
 ## Animations
 
@@ -175,7 +179,8 @@ Console commands run with every right. Therefore:
 - `{player}` is only filled in when the name is 1 to 16 letters, digits or `_`. Use `{uuid}`
   where a command accepts it.
 - `commands` of a message config run once per message and name no player.
-- Join and leave commands are not run for a player who is hidden from someone.
+- Join and leave commands are not run for a player who is hidden from someone. The commands of
+  `first-join.toml` are the exception and always run.
 
 A command that is not run is named once in the server log with the reason.
 

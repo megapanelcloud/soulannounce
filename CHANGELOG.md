@@ -2,6 +2,22 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.2] - 2026-12-25
+
+### Fixed
+
+- The commands of the first join are no longer lost when somebody cannot see the new player, for
+  example a viewer who hides all players. They now run once for every new player; texts still
+  only reach those who can see the player.
+- An `&` inside a word of a name or placeholder value stays, so "Q&A" is no longer cut to "Q".
+  Colour codes are still removed.
+
+### Changed
+
+- Animated titles, action bars and boss bars without per-player values are built once per tick
+  for all who see them, and `{online}` lists the players once instead of once per reader. With
+  about 50 players and three displays each, the plugin's share of a tick fell to under half.
+
 ## [0.1.1] - 2026-12-25
 
 ### Fixed
