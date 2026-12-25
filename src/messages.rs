@@ -105,6 +105,13 @@ pub fn send(look: &Look, to: Option<Uuid>, key: &str, args: &[&str]) {
     }
 }
 
+/// The server's answer for a player name nobody has, in its words and colour.
+pub fn no_player_found(to: Option<Uuid>) {
+    let unknown = Component::translatable("argument.entity.notfound.player");
+    let message = Component::empty().append(unknown).color(TextColor::RED);
+    show(to, message, "No player was found");
+}
+
 /// A further line without the prefix; `plain` is what the console reads.
 pub fn show(to: Option<Uuid>, message: Component, plain: &str) {
     match to {

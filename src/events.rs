@@ -161,9 +161,10 @@ fn announce_join(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, number: u64) -> 
         uuid: player,
         name: &pending.name,
     };
+    let mut vars = Vars::of(player, &pending.name, player);
     for file in pending.chosen.iter().filter_map(|c| c.file(&settings)) {
         for &viewer in seen.by.iter().filter(|v| may_read(file, **v)) {
-            let vars = Vars::of(player, &pending.name, viewer);
+            vars.read_by(viewer);
             deliver::chat(&settings, viewer, &file.join.broadcasts, &vars);
             let join = &file.join;
             deliver::sounds(
@@ -231,9 +232,10 @@ fn left(core: &Arc<Core>, player: Uuid, name: &str, departure: Departure) -> Res
     let Departure { seen, chosen } = departure;
     let settings = core.settings();
     let target = Target { uuid: player, name };
+    let mut vars = Vars::of(player, name, player).leaving();
     for file in chosen.iter().filter_map(|c| c.file(&settings)) {
         for &viewer in seen.by.iter().filter(|v| may_read(file, **v)) {
-            let vars = Vars::of(player, name, viewer).leaving();
+            vars.read_by(viewer);
             deliver::chat(&settings, viewer, &file.quit.broadcasts, &vars);
             deliver::sounds(core, viewer, &file.quit.sounds, file.quit.randomize_sounds);
         }

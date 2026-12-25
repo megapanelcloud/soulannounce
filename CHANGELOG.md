@@ -2,6 +2,15 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.1] - 2026-12-25
+
+### Fixed
+
+- Join and leave messages ask for a placeholder of another plugin once per join or leave, not
+  once for every reader. A slow placeholder no longer stalls a full server there.
+- `send` answers a player who is hidden from the sender exactly like a name nobody has, also
+  when another argument is wrong.
+
 ## [0.1.0] - 2026-12-25
 
 First version, a port of [AnnouncerPlus](https://github.com/jpenilla/AnnouncerPlus) for

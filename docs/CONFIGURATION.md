@@ -143,7 +143,8 @@ A line that starts with `<center>` is centred in the default chat.
 | `%plugin_name%` | A placeholder of another plugin |
 
 A title, action bar or boss bar asks for the values again once per second, not in every frame of
-an animation. So a slow placeholder of another plugin does not slow down every tick.
+an animation. A join or leave message asks for each value once, however many players read it.
+So a slow placeholder of another plugin does not slow down every tick.
 
 Values are inserted as plain text of at most 256 characters: legacy colour codes are removed and
 MiniMessage tags in them show as typed. Inside the command of a click event only letters,

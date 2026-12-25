@@ -15,6 +15,7 @@ use crate::SoulAnnounce;
 use crate::config::{ActionBar, BossBar, Elements, Title, Toast};
 use crate::core::Core;
 use crate::game::deliver;
+use crate::logic::answer::{Answer, answer};
 use crate::messages::{self, player_of};
 use crate::render::Vars;
 
@@ -152,10 +153,6 @@ fn run(
 ) -> Result<i32> {
     let look = this.core.settings().main.look.clone();
     let sender = player_of(inv);
-    let Some(content) = content else {
-        messages::send(&look, sender, "error.argument", &[]);
-        return Ok(0);
-    };
     if prefix == "parse" && sender.is_none() {
         messages::send(&look, sender, "error.players-only", &[]);
         return Ok(0);
@@ -168,20 +165,27 @@ fn run(
         }
     };
     let seen = visible(sender, &targets)?;
-    for &player in &targets {
-        let core = Arc::clone(&this.core);
-        let content = content.clone();
-        scheduler::run_on(Owner::of_entity(player), 0, move |_| {
-            show(&core, player, &content)
-        })?;
+    if let Some(content) = &content {
+        for &player in &targets {
+            let core = Arc::clone(&this.core);
+            let content = content.clone();
+            scheduler::run_on(Owner::of_entity(player), 0, move |_| {
+                show(&core, player, &content)
+            })?;
+        }
     }
-    // The answer is the one for nobody when all it reached are hidden from the sender.
-    if seen == 0 {
-        messages::send(&look, sender, "error.no-players", &[]);
-    } else if prefix != "parse" {
-        messages::send(&look, sender, "sent", &[&seen.to_string()]);
+    let answer = answer(prefix, content.is_some(), seen);
+    match answer {
+        Answer::UnknownPlayer => messages::no_player_found(sender),
+        Answer::BadArgument => messages::send(&look, sender, "error.argument", &[]),
+        Answer::Nobody => messages::send(&look, sender, "error.no-players", &[]),
+        Answer::Sent => messages::send(&look, sender, "sent", &[&seen.to_string()]),
+        Answer::Shown => {}
     }
-    Ok(i32::try_from(seen).unwrap_or(i32::MAX))
+    Ok(match answer {
+        Answer::Sent | Answer::Shown => i32::try_from(seen).unwrap_or(i32::MAX),
+        _ => 0,
+    })
 }
 
 fn words(

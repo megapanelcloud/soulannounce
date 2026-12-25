@@ -79,3 +79,17 @@ fn centring_adds_spaces_in_front() {
     let out: Value = serde_json::from_str(&render("<center>hi", "x")).unwrap();
     assert_eq!(out["text"].as_str().unwrap().len(), 37);
 }
+
+#[test]
+fn another_reader_keeps_what_is_known_about_the_player() {
+    let mut vars = vars("Vic");
+    let rank = Some("Builder".to_owned());
+    vars.foreign
+        .get_mut()
+        .insert("rank_name".to_owned(), rank.clone());
+    vars.read_by(soulshale_plugin::Uuid::from_u128(2));
+    // Asked once for all readers; only the count depends on who reads.
+    assert_eq!(vars.foreign.get_mut().get("rank_name"), Some(&rank));
+    assert_eq!(vars.online.get(), None);
+    assert_eq!(vars.max.get(), Some(&20));
+}

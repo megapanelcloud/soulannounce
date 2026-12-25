@@ -64,6 +64,13 @@ impl Vars {
         }
     }
 
+    /// Hands the same texts to another reader. What is known about the player stays, so that a
+    /// slow placeholder is asked once however many read it; only who is counted changes.
+    pub fn read_by(&mut self, reader: Uuid) {
+        self.reader = Some(reader);
+        self.online = OnceCell::new();
+    }
+
     /// Drops what may have changed, so that the next text asks again.
     pub fn forget(&mut self) {
         self.online = OnceCell::new();

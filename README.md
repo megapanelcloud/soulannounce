@@ -69,7 +69,8 @@ operators; a permission plugin can give each one to others.
 **Give `send.*` and `broadcast.*` only to people you trust like operators.** Their text is full
 MiniMessage, so it can carry a clickable command that runs with the rights of whoever clicks it,
 for example an operator. Players hidden from the sender get the message too, but are neither
-counted nor named.
+counted nor named. A `send` that reaches only such players answers "No player was found", as for
+a name nobody has.
 
 `parse`, `send` and `broadcast` each have five forms (the `<kind>` of the permission):
 

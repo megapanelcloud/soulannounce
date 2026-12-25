@@ -28,7 +28,8 @@ SoulAnnounce follows AnnouncerPlus, but it is not a drop-in replacement.
   no own one.
 - Placeholders in titles, action bars and boss bars are asked for once per second, not in every
   tick.
-- `send` and `broadcast` reach players hidden from the sender, but do not count them.
+- `send` and `broadcast` reach players hidden from the sender, but do not count them. A `send`
+  that reaches only such players answers like a name nobody has.
 - Vanished players: who may see a player decides who is told. When someone cannot see the player,
   join and leave commands are not run.
 - The others are told of a join after five ticks.
