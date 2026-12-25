@@ -1,0 +1,18 @@
+# Used instead of every other join config on a player's first join, when
+# first-join-config-enabled is true in config.toml.
+
+[join]
+messages = [
+    "<center><gradient:#ffb347:#ffd97d><bold>Welcome to the server, {user}!</bold></gradient>",
+    "<center><gray>It is your first time here. Have fun.",
+]
+broadcasts = [
+    "<dark_gray>[<gold>★</gold>]</dark_gray> <yellow>{nick}</yellow> <gray>joined for the first time. Say hello!",
+]
+broadcast-sounds = [{ key = "minecraft:entity.player.levelup", volume = 0.5, pitch = 1.0 }]
+
+[join.toast]
+icon = "minecraft:cake"
+header = "<gold>New here!"
+footer = "<gray>Welcome, {user}"
+frame = "goal"

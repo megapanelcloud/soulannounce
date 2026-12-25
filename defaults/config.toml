@@ -1,0 +1,37 @@
+# SoulAnnounce: timed announcements and your own join and leave messages.
+# Apply changes with /soulannounce reload.
+
+# Send the timed broadcasts of the files in message-configs/.
+enable-broadcasts = true
+# Replace the server's join message with the files in join-quit-configs/.
+join-features = true
+# The same for the leave message.
+quit-features = true
+# Use first-join.toml instead of every other join config on a player's first join.
+first-join-config-enabled = false
+
+# Your own placeholders, used as {name} in every message. They may hold MiniMessage tags.
+# Built in are {player}, {uuid}, {world}, {online} and {max}.
+[placeholders]
+nick = "{player}"
+user = "{player}"
+prefix1 = "<bold><blue>[<green>!</green>]</blue></bold>"
+r = "<rainbow>"
+rc = "</rainbow>"
+
+# The plugin's own messages (help, command answers).
+[look]
+prefix = "Announce"
+color = "#ffb347"
+
+# Randomised join and quit configs. A player with the permission
+# soulannounce.randomjoin.<name> gets one of the listed configs, picked by weight
+# (and still needs that config's soulannounce.join.<config> permission). Example:
+#
+# [random-join-configs]
+# seasonal = [
+#     { config = "snowy", weight = 0.7 },
+#     { config = "frosty", weight = 0.3 },
+# ]
+#
+# [random-quit-configs] works the same with soulannounce.randomquit.<name>.

@@ -1,0 +1,40 @@
+# Timed broadcasts for players with soulannounce.messages.demo. Copy this file to make
+# more; each file has its own interval. "op": only operators receive the demo until you
+# set permission-default = true (everyone) or give the permission.
+permission-default = "op"
+
+# How often a message is sent: '30 seconds', '3 minutes', '1 hour'.
+interval = "3 minutes"
+# Wait this long after the start or a reload before the first one.
+startup-delay = "30 seconds"
+random-message-order = false
+
+# Commands run by the console once per broadcast, once per receiving player ({player},
+# {uuid}, {world}), and as each receiving player.
+every-broadcast-commands = []
+every-broadcast-per-player-commands = []
+every-broadcast-as-player-commands = []
+
+[[messages]]
+text = [
+    "{prefix1} <gradient:#6dd5ed:#2193b0>Timed announcements are running.</gradient> <gray>Edit them in <white>message-configs/demo.toml</white>.",
+]
+sounds = [{ key = "minecraft:block.note_block.chime", volume = 0.7, pitch = 1.0 }]
+
+[[messages]]
+text = [
+    "{prefix1} <yellow>Vote for the server every day.",
+    "{prefix1} <click:open_url:'https://example.com/vote'><hover:show_text:'<gray>Opens the voting page'><aqua><underlined>Click here to vote",
+]
+
+[[messages]]
+boss-bar = { duration-seconds = 15, color = "purple", overlay = "notched_10", text = "<light_purple><bold>Weekend event:</bold></light_purple> <white>double drops until Sunday" }
+
+[[messages]]
+title = { fade-in-seconds = 1, duration-seconds = 4, fade-out-seconds = 1, title = "<gradient:#ff6f61:#ffb347>Take a break</gradient>", subtitle = "<gray>Drink some water" }
+
+[[messages]]
+action-bar = { duration-seconds = 8, enable-fade-out = true, text = "<gradient:#56ab2f:#a8e063:{animate:scroll:0.1}>Join our community and say hello</gradient>" }
+
+[[messages]]
+toast = { icon = "minecraft:nether_star", frame = "challenge", header = "<gold>Daily reward", footer = "<gray>Come back tomorrow" }

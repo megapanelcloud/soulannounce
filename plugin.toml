@@ -1,0 +1,15 @@
+# The package description the server reads before it loads the library.
+id = "soulannounce"
+name = "SoulAnnounce"
+version = "0.1.0"
+# Plugin API version the plugin needs.
+api = "1.0"
+# Base name of the library: libsoulannounce.so, soulannounce.dll, libsoulannounce.dylib
+library = "soulannounce"
+threading = "concurrent"
+soft-depends = ["soulshale-placeholders", "soulshale-perms"]
+uses = ["files"]
+# Broadcasts have nobody to reach while nobody is online.
+sleep-safe = true
+authors = ["SoulAnnounce contributors"]
+description = "Timed announcements and your own join and leave messages."

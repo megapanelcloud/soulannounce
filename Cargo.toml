@@ -1,0 +1,37 @@
+[package]
+name = "soulannounce"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+description = "Timed announcements and your own join and leave messages for Soulshale, rebuilt after AnnouncerPlus."
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.157"
+soulshale-plugin = { git = "https://github.com/hthoene/soulshale", tag = "v0.1.0-beta.39+mc26.4.1" }
+toml = { version = "1.1", default-features = false, features = ["parse", "serde", "std"] }
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+# Crash points: a server must keep running (tests are exempt, see clippy.toml).
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+too_many_lines = "warn"
+indexing_slicing = "deny"
+
+[profile.release]
+# The host catches a plugin's panic; aborting would take the server down.
+panic = "unwind"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"

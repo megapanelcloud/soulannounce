@@ -1,0 +1,47 @@
+# The join and leave messages of players with soulannounce.join.default and
+# soulannounce.quit.default. Copy this file to make more, e.g. vip.toml for
+# soulannounce.join.vip. Text is MiniMessage: <gold>, <gradient:red:blue>, <click:...>.
+
+# Who has the permissions when no permission plugin decides: true, false or "op".
+permission-default = true
+# Only players with this permission see the broadcasts; empty for everyone.
+visible-permission = ""
+
+[join]
+# Chat lines for the joining player.
+messages = [
+    "<center><dark_gray><strikethrough>                                                  </strikethrough></dark_gray>",
+    "<center><gradient:#ffb347:#ffd97d><bold>Welcome, {user}!</bold></gradient>",
+    "<center><gray>{online} of {max} players are online.",
+    "<center><gray>Have a great time.",
+    "<center><dark_gray><strikethrough>                                                  </strikethrough></dark_gray>",
+]
+# Chat lines for everyone else.
+broadcasts = [
+    "<dark_gray>[<green>+</green>]</dark_gray> <hover:show_text:'<gray>Username: <white>{user}'><yellow>{nick}</hover> <gray>joined the game",
+]
+# Commands run by the console; only {player}, {uuid} and {world} are filled in.
+commands = []
+# Commands run as the joining player.
+as-player-commands = []
+# true: play one of the sounds, false: play all of them.
+randomize-sounds = false
+sounds = [{ key = "minecraft:entity.player.levelup", volume = 0.6, pitch = 1.2 }]
+randomize-broadcast-sounds = true
+broadcast-sounds = [{ key = "minecraft:block.note_block.pling", volume = 0.4, pitch = 1.6 }]
+
+[join.title]
+fade-in-seconds = 1
+duration-seconds = 4
+fade-out-seconds = 1
+title = "<bold><gradient:#ffb347:#ff6f61:#ffb347:{animate:scroll:0.1}>Welcome</gradient></bold>"
+subtitle = "<gray>{user}"
+
+# More you can show on join: [join.action-bar], [join.boss-bar] and [join.toast].
+
+[quit]
+broadcasts = [
+    "<dark_gray>[<red>-</red>]</dark_gray> <hover:show_text:'<gray>Username: <white>{user}'><yellow>{nick}</hover> <gray>left the game",
+]
+commands = []
+sounds = []
