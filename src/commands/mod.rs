@@ -84,9 +84,9 @@ pub fn register(load: &mut Loader) -> Result<()> {
         )?;
     }
     for name in NAMES {
-        let mut root = Command::literal(name)
-            .requires("soulannounce.command.help")
-            .executes(admin::help);
+        // No requirement here: it would hide every subcommand from a player who has only the
+        // permission for that one. The help lists what the player may use.
+        let mut root = Command::literal(name).executes(admin::help);
         root = admin::add(root);
         root = configs::add(root);
         root = send::add(root);

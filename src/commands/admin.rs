@@ -45,7 +45,7 @@ const HELP: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "broadcast.chat",
-        "/soulannounce broadcast… <world|all> <text>",
+        "/soulannounce broadcast… <world> <text>",
         "soulannounce broadcast all ",
         "help.broadcast",
     ),
