@@ -3,3 +3,4 @@ format = 1
 name = "SoulAnnounce"
 description = "Timed announcements and your own join and leave messages. A native port of AnnouncerPlus."
 image = "docs/images/icon.png"
+category = "chat"
