@@ -1,0 +1,22 @@
+SoulAnnounce
+Copyright (c) 2026 SoulAnnounce contributors
+
+SoulAnnounce is a port of AnnouncerPlus to Rust for Soulshale, written in 2026. It is not made
+or endorsed by the author of AnnouncerPlus.
+
+Original work: AnnouncerPlus, https://github.com/jpenilla/AnnouncerPlus
+  Copyright (c) 2020-2024 Jason Penilla
+License of the original: MIT
+
+These parts follow the original closely:
+
+- The message configs and join and quit configs, with their settings, and the first-join config.
+- The permissions that decide who receives which config, and the random join and quit lists.
+- The text animations and their tags (src/logic/animation.rs) and centred lines
+  (src/logic/center.rs).
+- The custom placeholders nick, user, prefix1, r and rc.
+- The command names parse, send, broadcast, their toast, title, action bar and boss bar forms,
+  messageconfig and parseanimation.
+
+SoulAnnounce is free software under the MIT License; see LICENSE.
+The MegaPanel name and logo are not covered by the MIT license.
