@@ -91,11 +91,15 @@ then. A player who leaves before that is announced neither way.
 
 `first-join.toml` has the same format. When a player leaves (or the server stops) before the
 others were told of the first join, the next join counts as the first one again, so that its
-messages and commands are not lost.
+messages and commands are not lost. Also after a crash before the new player was saved for the
+first time, the next join counts as the first one, so first-join commands run again. Keep that
+in mind for commands that give something another plugin saves at once, such as money.
 
 When a join and quit config or `first-join.toml` cannot be read at the start, it is left out and
 named in the log. Until a reload succeeds, the server's own join and leave messages then stay for
-everyone who gets no own one, except for players hidden from someone.
+everyone who gets no own one, except for players hidden from someone. In that state, a vanish
+plugin that hides a player only after the join and keeps the server's message does not stop
+that message: everyone sees it, as without SoulAnnounce.
 
 ## Displays
 
