@@ -110,19 +110,31 @@ pub fn load(dir: &Path) -> Result<(Settings, Vec<String>), String> {
     write_defaults(dir).map_err(|e| format!("cannot write the default files: {e}"))?;
     let mut problems = Vec::new();
     let main = read(&dir.join("config.toml")).map_err(|e| format!("config.toml: {e}"))?;
+    let messages = read_folder(dir, MESSAGE_CONFIGS, &mut problems);
+    let before = problems.len();
     let first_join = read(&dir.join("first-join.toml")).unwrap_or_else(|e| {
         problems.push(format!("first-join.toml: {e}"));
         Default::default()
     });
-    let messages = read_folder(dir, MESSAGE_CONFIGS, &mut problems);
     let joins = read_folder(dir, JOIN_QUIT_CONFIGS, &mut problems);
+    let broken = problems.len() > before;
     let settings = Settings {
         main,
         first_join,
         messages,
         joins,
+        broken,
     };
     Ok((settings, problems))
+}
+
+/// A language file: keys and their patterns.
+fn language(path: &Path) -> Result<String, String> {
+    let text = read_text(path)?;
+    match serde_json::from_str::<BTreeMap<String, String>>(&text) {
+        Ok(_) => Ok(text),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 /// The operator's language files (`lang/<locale>.json`) with their text.
@@ -135,7 +147,7 @@ pub fn own_texts(dir: &Path) -> Vec<(String, Result<String, String>)> {
         .filter(|p| p.extension().is_some_and(|e| e == "json"))
         .filter_map(|p| {
             let locale = p.file_stem()?.to_str()?.to_owned();
-            Some((locale, read_text(&p)))
+            Some((locale, language(&p)))
         })
         .collect()
 }

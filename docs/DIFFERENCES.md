@@ -18,7 +18,17 @@ SoulAnnounce follows AnnouncerPlus, but it is not a drop-in replacement.
 
 - Values of placeholders are always plain text. A placeholder cannot bring colours, and it cannot
   be used inside the name of a tag.
-- Only `{player}`, `{uuid}` and `{world}` are filled into commands.
+- Only `{player}`, `{uuid}` and `{world}` are filled into commands. A command with `{online}`,
+  `{max}` or one of your own placeholders is not run.
+- Random join and quit lists give exactly one of their configs, once, without the config's own
+  permission. AnnouncerPlus asks for that permission and sends every permitted config of the
+  list as well, the picked one twice.
+- A first join that was over before the others were told counts again at the next join.
+- With a join or quit config that cannot be read, the server's message stays for players who get
+  no own one.
+- Placeholders in titles, action bars and boss bars are asked for once per second, not in every
+  tick.
+- `send` and `broadcast` reach players hidden from the sender, but do not count them.
 - Vanished players: who may see a player decides who is told. When someone cannot see the player,
   join and leave commands are not run.
 - The others are told of a join after five ticks.

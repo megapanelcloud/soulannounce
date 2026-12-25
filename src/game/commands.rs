@@ -27,7 +27,9 @@ fn prepared(core: &Core, command: &str, target: Option<Target<'_>>) -> Option<St
         uuid: &uuid,
         world: &world,
     });
-    match console::prepare(command, subject) {
+    let settings = core.settings();
+    let own = settings.main.placeholders.keys().map(String::as_str);
+    match console::prepare(command, subject, own) {
         Ok(line) => Some(line),
         Err(why) => {
             core.warn_once(format!("command '{command}' is not run: {}", why.reason()));

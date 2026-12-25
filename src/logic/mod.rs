@@ -4,6 +4,8 @@ pub mod animation;
 pub mod center;
 pub mod console;
 pub mod duration;
+pub mod pacing;
 pub mod rng;
+pub mod running;
 pub mod template;
 pub mod timetable;

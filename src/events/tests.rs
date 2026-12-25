@@ -1,4 +1,4 @@
-use super::{Chosen, chosen};
+use super::{Chosen, chosen, replaces_message};
 use crate::config::{JoinFile, Settings, Weighted};
 use crate::logic::rng::Rng;
 
@@ -38,15 +38,29 @@ fn a_player_gets_the_configs_it_has_the_permission_for() {
 }
 
 #[test]
-fn a_random_list_needs_its_own_permission_and_the_configs() {
-    let settings = settings();
+fn a_random_list_gives_exactly_one_of_its_configs() {
+    let mut settings = settings();
+    let season = settings.main.random_join_configs.get_mut("season").unwrap();
+    season.push(Weighted {
+        config: "vip".to_owned(),
+        weight: 0.0,
+    });
     let mut rng = Rng::new(1);
     let list = |node: &str| node == "soulannounce.randomjoin.season";
-    assert!(chosen(&settings, &mut rng, "join", list).is_empty());
-    let both = |node: &str| list(node) || node == "soulannounce.join.snow";
-    // Picked by the list and, as in the original, also by its permission.
+    // No permission for the config is needed; the unknown name is never picked.
+    assert_eq!(chosen(&settings, &mut rng, "join", list), named(&["snow"]));
+    // With the permissions, the listed configs still come once or not at all.
+    let all = |_: &str| true;
     assert_eq!(
-        chosen(&settings, &mut rng, "join", both),
-        named(&["snow", "snow"])
+        chosen(&settings, &mut rng, "join", all),
+        named(&["snow", "default"])
     );
+}
+
+#[test]
+fn a_broken_file_leaves_the_servers_message_when_no_own_one_comes() {
+    assert!(replaces_message(false, false, false));
+    assert!(replaces_message(true, true, false));
+    assert!(replaces_message(true, false, true));
+    assert!(!replaces_message(true, false, false));
 }

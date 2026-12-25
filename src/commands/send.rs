@@ -106,16 +106,14 @@ fn boss_bar_content(inv: &Invocation<'_>) -> Option<Content> {
     ))))
 }
 
-/// Who a command reaches.
+/// Who a command reaches, those the sender cannot see included.
 fn targets(prefix: &str, inv: &Invocation<'_>) -> Result<Vec<Uuid>> {
-    let sender = player_of(inv);
     match prefix {
-        "parse" => Ok(sender.into_iter().collect()),
-        "send" => visible(sender, inv.players("players")),
+        "parse" => Ok(player_of(inv).into_iter().collect()),
+        "send" => Ok(inv.players("players")),
         _ => {
             let typed = text(inv, "world");
-            let online = Player::online()?.into_iter().map(|p| p.uuid()).collect();
-            let everyone = visible(sender, online)?;
+            let everyone: Vec<Uuid> = Player::online()?.into_iter().map(|p| p.uuid()).collect();
             let short = typed.strip_prefix("minecraft:").unwrap_or(&typed);
             if short == "all" {
                 return Ok(everyone);
@@ -169,10 +167,7 @@ fn run(
             return Ok(0);
         }
     };
-    if targets.is_empty() {
-        messages::send(&look, sender, "error.no-players", &[]);
-        return Ok(0);
-    }
+    let seen = visible(sender, &targets)?;
     for &player in &targets {
         let core = Arc::clone(&this.core);
         let content = content.clone();
@@ -180,10 +175,13 @@ fn run(
             show(&core, player, &content)
         })?;
     }
-    if prefix != "parse" {
-        messages::send(&look, sender, "sent", &[&targets.len().to_string()]);
+    // The answer is the one for nobody when all it reached are hidden from the sender.
+    if seen == 0 {
+        messages::send(&look, sender, "error.no-players", &[]);
+    } else if prefix != "parse" {
+        messages::send(&look, sender, "sent", &[&seen.to_string()]);
     }
-    Ok(i32::try_from(targets.len()).unwrap_or(i32::MAX))
+    Ok(i32::try_from(seen).unwrap_or(i32::MAX))
 }
 
 fn words(

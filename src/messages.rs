@@ -1,11 +1,38 @@
 //! The plugin's own texts: one prefix, few colours, each player's language (`lang/`), and
 //! English for the console.
 
+use std::path::Path;
+
 use soulshale_plugin::{
-    ClickEvent, Component, HoverEvent, Invocation, Player, Sender, TextColor, Uuid, translations,
+    ClickEvent, Component, HoverEvent, Invocation, Player, Result, Sender, TextColor, Uuid,
+    translations,
 };
 
 use crate::config::Look;
+use crate::storage;
+
+/// The package's texts.
+const PACKAGE: &[(&str, &str)] = &[
+    ("en_us", include_str!("../lang/en_us.json")),
+    ("de", include_str!("../lang/de.json")),
+];
+
+/// The operator's texts over the ones of the package. What was registered before is dropped
+/// first, so that a removed key gets the package's text again.
+pub fn load_texts(dir: &Path) -> Result<()> {
+    translations::clear()?;
+    for (locale, text) in PACKAGE {
+        translations::register(locale, text)?;
+    }
+    for (locale, text) in storage::own_texts(dir) {
+        let registered =
+            text.and_then(|t| translations::register(&locale, &t).map_err(|e| e.to_string()));
+        if let Err(e) = registered {
+            soulshale_plugin::warn!("lang/{locale}.json is not used: {e}");
+        }
+    }
+    Ok(())
+}
 
 /// Keys below this are shown as errors.
 const ERRORS: &str = "error.";

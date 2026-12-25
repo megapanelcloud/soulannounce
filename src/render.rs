@@ -1,7 +1,8 @@
 //! From a config's text to what a player gets: own placeholders, values stood in, animations,
 //! markup, values back, centring.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
+use std::collections::HashMap;
 
 use serde_json::{Value, json};
 use soulshale_plugin::{Player, Text, Uuid, World, server, services};
@@ -23,6 +24,9 @@ pub struct Vars {
     /// Online players and the most that fit, asked for when a text first needs them.
     online: OnceCell<usize>,
     max: OnceCell<u32>,
+    world: OnceCell<Option<String>>,
+    /// Placeholders of other plugins, asked for once until [`Vars::forget`].
+    foreign: RefCell<HashMap<String, Option<String>>>,
 }
 
 /// The online players `reader` may see, without `gone`.
@@ -60,9 +64,32 @@ impl Vars {
         }
     }
 
+    /// Drops what may have changed, so that the next text asks again.
+    pub fn forget(&mut self) {
+        self.online = OnceCell::new();
+        self.world = OnceCell::new();
+        self.foreign.get_mut().clear();
+    }
+
     fn world(&self) -> Option<String> {
-        let world = Player::new(self.player?).position().ok()?.world;
-        World(world).dimension().ok()
+        let ask = || {
+            let world = Player::new(self.player?).position().ok()?.world;
+            World(world).dimension().ok()
+        };
+        self.world.get_or_init(ask).clone()
+    }
+
+    fn placeholder(&self, namespace: &str, params: &str, player: Uuid) -> Option<String> {
+        // A namespace has no `_`, so the two cannot be confused.
+        let key = format!("{namespace}_{params}");
+        if let Some(known) = self.foreign.borrow().get(&key) {
+            return known.clone();
+        }
+        let value = services::placeholder(namespace, params, Some(player))
+            .ok()
+            .flatten();
+        self.foreign.borrow_mut().insert(key, value.clone());
+        value
     }
 
     fn lookup(&self, token: Token<'_>) -> Option<String> {
@@ -87,11 +114,7 @@ impl Vars {
                 namespace: "player",
                 params: "name",
             } => Some(self.name.clone()),
-            Token::Placeholder { namespace, params } => {
-                services::placeholder(namespace, params, Some(player))
-                    .ok()
-                    .flatten()
-            }
+            Token::Placeholder { namespace, params } => self.placeholder(namespace, params, player),
         }
     }
 }

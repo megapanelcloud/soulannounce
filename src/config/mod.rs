@@ -2,6 +2,7 @@
 //! `join-quit-configs/*.toml`, read and checked from their text. Reading the files is the
 //! storage's work.
 
+mod check;
 mod elements;
 mod join;
 mod main_file;
@@ -58,6 +59,8 @@ pub struct Settings {
     pub first_join: JoinFile,
     pub messages: BTreeMap<String, MessageFile>,
     pub joins: BTreeMap<String, JoinFile>,
+    /// A join and quit config could not be read.
+    pub broken: bool,
 }
 
 /// Whether a file name can be the last part of a permission node.

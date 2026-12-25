@@ -1,12 +1,13 @@
 //! Joining and leaving: the own messages instead of the server's, each once, and never one
 //! that tells about a hidden player.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use soulshale_plugin::{
-    Concurrent, Ctx, Load, OfflinePlayer, Owner, Player, Priority, Result, Text, Uuid, event,
-    scheduler,
+    Concurrent, Ctx, DataHolder, Load, OfflinePlayer, Owner, Player, Priority, Result, Text, Uuid,
+    event, scheduler,
 };
 
 use crate::SoulAnnounce;
@@ -21,6 +22,9 @@ use crate::render::Vars;
 /// Ticks after a join until the others are told: by then vanish plugins have hidden the
 /// player.
 const BROADCAST_AFTER: u64 = 5;
+
+/// Persistent data of a player whose first join was not announced yet.
+const FIRST_JOIN_DUE: &str = "first_join_due";
 
 /// A join or quit config that applies to a player.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,13 +49,15 @@ pub struct Pending {
     chosen: Vec<Chosen>,
 }
 
-/// A leaving player as the others saw it.
+/// A leaving player as the others saw it, with its configs: a permission plugin may drop
+/// its permissions before the leave is announced.
 pub struct Departure {
     seen: Seen,
+    chosen: Vec<Chosen>,
 }
 
-/// The configs of a player: those of the random lists it has, then those it has the
-/// permission for. `kind` is `join` or `quit`.
+/// The configs of a player: one of each random list it has, then those it has the
+/// permission for and no such list names. `kind` is `join` or `quit`.
 fn chosen(
     settings: &Settings,
     rng: &mut Rng,
@@ -66,20 +72,31 @@ fn chosen(
     let may = |name: &str| {
         settings.joins.contains_key(name) && has(&format!("soulannounce.{kind}.{name}"))
     };
-    let mut out = Vec::new();
+    let mut picked: Vec<&str> = Vec::new();
+    let mut listed = HashSet::new();
     for (list, entries) in lists {
         if !has(&format!("soulannounce.random{kind}.{list}")) {
             continue;
         }
-        let weights: Vec<f64> = entries.iter().map(|e: &Weighted| e.weight).collect();
-        let picked = rng.weighted(&weights).and_then(|at| entries.get(at));
-        if let Some(entry) = picked.filter(|e| may(&e.config)) {
-            out.push(Chosen::Named(entry.config.clone()));
+        let known: Vec<&Weighted> = entries
+            .iter()
+            .filter(|e| settings.joins.contains_key(&e.config))
+            .collect();
+        let weights: Vec<f64> = known.iter().map(|e| e.weight).collect();
+        if let Some(entry) = rng.weighted(&weights).and_then(|at| known.get(at)) {
+            listed.extend(known.iter().map(|e| e.config.as_str()));
+            if !picked.contains(&entry.config.as_str()) {
+                picked.push(&entry.config);
+            }
         }
     }
-    let named = settings.joins.keys().filter(|name| may(name));
-    out.extend(named.map(|name| Chosen::Named(name.clone())));
-    out
+    let named = settings.joins.keys().map(String::as_str);
+    let named = named.filter(|name| may(name) && !listed.contains(name));
+    picked
+        .into_iter()
+        .chain(named)
+        .map(|name| Chosen::Named(name.to_owned()))
+        .collect()
 }
 
 fn of_player(core: &Core, player: Uuid, kind: &str) -> Vec<Chosen> {
@@ -87,6 +104,23 @@ fn of_player(core: &Core, player: Uuid, kind: &str) -> Vec<Chosen> {
     let has = |node: &str| Player::new(player).has_permission(node).unwrap_or(false);
     let mut rng = Rng::new(core.seed());
     chosen(&settings, &mut rng, kind, has)
+}
+
+/// Whether one of these configs tells the others about a join or a leave.
+fn tells(settings: &Settings, chosen: &[Chosen], kind: &str) -> bool {
+    chosen.iter().filter_map(|c| c.file(settings)).any(|f| {
+        if kind == "join" {
+            !f.join.broadcasts.is_empty()
+        } else {
+            !f.quit.broadcasts.is_empty()
+        }
+    })
+}
+
+/// Whether the server's message is taken out. With a broken config file it stays when no own
+/// one comes, unless somebody may not see the player.
+fn replaces_message(broken: bool, tells: bool, hidden: bool) -> bool {
+    !broken || tells || hidden
 }
 
 /// What only the joining player gets.
@@ -119,6 +153,10 @@ fn announce_join(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, number: u64) -> 
     };
     let settings = core.settings();
     let seen = visibility::of(player)?;
+    // Taken off before anything runs, so that it never runs twice.
+    if pending.chosen.contains(&Chosen::FirstJoin) {
+        ctx.entity(player).remove_data(FIRST_JOIN_DUE)?;
+    }
     let target = Target {
         uuid: player,
         name: &pending.name,
@@ -143,19 +181,31 @@ fn announce_join(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, number: u64) -> 
     Ok(())
 }
 
-fn joined(core: &Arc<Core>, player: Uuid, name: String) -> Result<()> {
-    let settings = core.settings();
-    let first = settings.main.first_join_config_enabled
-        && !OfflinePlayer::of(player)
+/// Whether this join counts as the first one: also a later one when the first was over
+/// before the others were told and its commands run.
+fn first_join(ctx: &Ctx<'_>, player: Uuid) -> Result<bool> {
+    let entity = ctx.entity(player);
+    let first = entity.has_data(FIRST_JOIN_DUE)?
+        || !OfflinePlayer::of(player)
             .play_times()?
             .is_some_and(|t| t.played_before);
+    if first {
+        entity.put_data(FIRST_JOIN_DUE, true)?;
+    }
+    Ok(first)
+}
+
+/// Welcomes a player and tells the others a little later; returns its configs.
+fn joined(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, name: String) -> Result<Vec<Chosen>> {
+    let settings = core.settings();
+    let first = settings.main.first_join_config_enabled && first_join(ctx, player)?;
     let chosen = if first {
         vec![Chosen::FirstJoin]
     } else {
         of_player(core, player, "join")
     };
     if chosen.is_empty() {
-        return Ok(());
+        return Ok(chosen);
     }
     let number = core.joins.fetch_add(1, Ordering::Relaxed);
     let pending = Pending {
@@ -169,25 +219,18 @@ fn joined(core: &Arc<Core>, player: Uuid, name: String) -> Result<()> {
         announce_join(&others, ctx, player, number)
     })?;
     let core = Arc::clone(core);
+    let welcomed = chosen.clone();
     scheduler::run_on(Owner::of_entity(player), 1, move |_| {
-        welcome(&core, player, &name, &chosen);
+        welcome(&core, player, &name, &welcomed);
         Ok(())
     })?;
-    Ok(())
+    Ok(chosen)
 }
 
-fn left(core: &Arc<Core>, player: Uuid, name: &str) -> Result<()> {
-    let departure = lock(&core.departures).remove(&player.to_u128());
-    // Gone before the others were told it had come: they are told neither.
-    if lock(&core.pending).remove(&player.to_u128()).is_some() {
-        return Ok(());
-    }
-    let Some(Departure { seen }) = departure else {
-        return Ok(());
-    };
+fn left(core: &Arc<Core>, player: Uuid, name: &str, departure: Departure) -> Result<()> {
+    let Departure { seen, chosen } = departure;
     let settings = core.settings();
     let target = Target { uuid: player, name };
-    let chosen = of_player(core, player, "quit");
     for file in chosen.iter().filter_map(|c| c.file(&settings)) {
         for &viewer in seen.by.iter().filter(|v| may_read(file, **v)) {
             let vars = Vars::of(player, name, viewer).leaving();
@@ -205,21 +248,36 @@ pub fn register(load: &mut Load<SoulAnnounce, Concurrent>) -> Result<()> {
     // Last, so that the server's message and other plugins' are replaced, not added to.
     load.on::<event::PlayerJoin>()
         .priority(Priority::HIGHEST)
-        .handle(|this, _, e| {
+        .handle(|this, ctx, e| {
             let player = e.player();
             lock(&this.core.departures).remove(&player.to_u128());
-            if !this.core.settings().main.join_features {
+            let settings = this.core.settings();
+            if !settings.main.join_features {
                 return Ok(());
             }
-            e.set_message(&Text::plain(""));
-            joined(&this.core, player, e.name().to_owned())
+            if !settings.broken {
+                e.set_message(&Text::plain(""));
+            }
+            let chosen = joined(&this.core, ctx, player, e.name().to_owned())?;
+            if settings.broken {
+                let tells = tells(&settings, &chosen, "join");
+                if replaces_message(true, tells, visibility::of(player)?.hidden) {
+                    e.set_message(&Text::plain(""));
+                }
+            }
+            Ok(())
         })?;
-    // First: a vanish plugin may show the player again while it leaves.
+    // First: a vanish plugin may show the player again while it leaves, and a permission
+    // plugin drops its permissions.
     load.on::<event::PlayerLeave>()
         .priority(Priority::LOWEST)
         .handle(|this, _, e| {
-            let seen = visibility::of(e.player())?;
-            lock(&this.core.departures).insert(e.player().to_u128(), Departure { seen });
+            let player = e.player();
+            let departure = Departure {
+                seen: visibility::of(player)?,
+                chosen: of_player(&this.core, player, "quit"),
+            };
+            lock(&this.core.departures).insert(player.to_u128(), departure);
             Ok(())
         })?;
     load.on::<event::PlayerLeave>()
@@ -227,11 +285,23 @@ pub fn register(load: &mut Load<SoulAnnounce, Concurrent>) -> Result<()> {
         .handle(|this, _, e| {
             let player = e.player();
             displays::clear(&this.core, Some(player));
-            if !this.core.settings().main.quit_features {
+            let departure = lock(&this.core.departures).remove(&player.to_u128());
+            // Gone before the others were told it had come: they are told neither.
+            let unannounced = lock(&this.core.pending).remove(&player.to_u128()).is_some();
+            let settings = this.core.settings();
+            if !settings.main.quit_features {
                 return Ok(());
             }
-            e.set_message(&Text::plain(""));
-            left(&this.core, player, e.name())
+            let (tells, hidden) = departure.as_ref().map_or((false, false), |d| {
+                (tells(&settings, &d.chosen, "quit"), d.seen.hidden)
+            });
+            if replaces_message(settings.broken, tells, hidden) {
+                e.set_message(&Text::plain(""));
+            }
+            match departure {
+                Some(departure) if !unannounced => left(&this.core, player, e.name(), departure),
+                _ => Ok(()),
+            }
         })?;
     Ok(())
 }

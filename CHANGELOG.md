@@ -15,3 +15,4 @@ Soulshale `v0.1.0-beta.39+mc26.4.1`.
 - Text animations and centred lines.
 - Commands to list, preview and send messages, and to reload the config files.
 - Placeholders for other plugins, English and German messages.
+- A Linux package for glibc 2.28 and newer.

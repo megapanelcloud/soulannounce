@@ -40,7 +40,7 @@ SoulAnnounce is an independent port. It is not made or endorsed by the author of
 2. Restart the server. `plugins/soulannounce/` gets its config files.
 3. Edit them and run `/soulannounce reload`.
 
-The package is built for Linux x86_64. It needs Soulshale `v0.1.0-beta.39+mc26.4.1` or newer and
+The package is built for Linux x86_64 with glibc 2.28 or newer. It needs Soulshale `v0.1.0-beta.39+mc26.4.1` or newer and
 was tested with that release. Do not run it together with another plugin that replaces the join
 and leave messages, or switch `join-features` and `quit-features` off.
 
@@ -66,6 +66,11 @@ operators; a permission plugin can give each one to others.
 | `/soulannounce reload` | Reads the config files again | `reload` |
 | `/soulannounce about` | Version and credits | `about` |
 
+**Give `send.*` and `broadcast.*` only to people you trust like operators.** Their text is full
+MiniMessage, so it can carry a clickable command that runs with the rights of whoever clicks it,
+for example an operator. Players hidden from the sender get the message too, but are neither
+counted nor named.
+
 `parse`, `send` and `broadcast` each have five forms (the `<kind>` of the permission):
 
 | Form | Arguments after the players or the world |
@@ -90,7 +95,8 @@ The name of a config file is the last part of its permission.
 
 Without a permission plugin, `permission-default` in each file decides who has it: `true`
 (everyone), `"op"` (operators) or `false` (nobody, also when the line is missing). A player with
-several join configs gets all of them.
+several join configs gets all of them. The configs named in a random list the player has are the
+exception: of each list exactly one is sent, once.
 
 ## Configuration
 

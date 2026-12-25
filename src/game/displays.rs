@@ -11,12 +11,12 @@ use soulshale_plugin::{Player, Result, Text, Uuid};
 use crate::config::{ActionBar, BossBar as BarSettings, Overlay, Title};
 use crate::core::{Core, lock};
 use crate::logic::animation::animated;
+use crate::logic::pacing;
+use crate::logic::running::{Running, Shown};
 use crate::render::{self, Frame, Vars};
 
 /// Ticks a title stays after it was last sent.
 const TITLE_HOLD: i32 = 4;
-/// Ticks between sends of an action bar that does not change.
-const ACTION_BAR_EVERY: u64 = 20;
 /// The most boss bars the plugin shows one player at a time.
 const BARS_PER_PLAYER: usize = 4;
 
@@ -34,15 +34,29 @@ pub struct Display {
     vars: Vars,
     seed: u64,
     lived: u64,
+    /// Spreads the refreshes of displays that started together.
+    phase: u64,
     /// For titles and action bars: which one of the player's this is.
     nth: u64,
     kind: Kind,
 }
 
+impl Shown for Display {
+    fn owner(&self) -> u128 {
+        self.player.to_u128()
+    }
+
+    fn stacks(&self) -> bool {
+        matches!(self.kind, Kind::BossBar { .. })
+    }
+}
+
 /// The displays being shown.
 #[derive(Default)]
 pub struct Displays {
-    running: Vec<Display>,
+    running: Running<Display>,
+    /// How many were added.
+    added: u64,
     /// The newest title and action bar of each player.
     latest: HashMap<(u128, bool), u64>,
     count: u64,
@@ -70,17 +84,24 @@ fn ticks(seconds: u32) -> i32 {
     i32::try_from(seconds.saturating_mul(20)).unwrap_or(i32::MAX)
 }
 
+impl Displays {
+    fn add(&mut self, seed: u64, player: Uuid, vars: &Vars, nth: u64, kind: Kind) {
+        self.added += 1;
+        self.running.push(Display {
+            player,
+            vars: vars.clone(),
+            seed,
+            lived: 0,
+            phase: self.added,
+            nth,
+            kind,
+        });
+    }
+}
+
 fn add(core: &Core, player: Uuid, vars: &Vars, nth: u64, kind: Kind) {
     let seed = core.seed();
-    let display = Display {
-        player,
-        vars: vars.clone(),
-        seed,
-        lived: 0,
-        nth,
-        kind,
-    };
-    lock(&core.displays).running.push(display);
+    lock(&core.displays).add(seed, player, vars, nth, kind);
 }
 
 pub fn title(core: &Arc<Core>, player: Uuid, title: &Title, vars: &Vars) {
@@ -110,21 +131,16 @@ pub fn action_bar(core: &Arc<Core>, player: Uuid, bar: &ActionBar, vars: &Vars) 
 }
 
 pub fn boss_bar(core: &Arc<Core>, player: Uuid, settings: &BarSettings, vars: &Vars) {
-    let shown = lock(&core.displays)
-        .running
-        .iter()
-        .filter(|d| {
-            d.player.to_u128() == player.to_u128() && matches!(d.kind, Kind::BossBar { .. })
-        })
-        .count();
-    if shown >= BARS_PER_PLAYER {
-        return;
-    }
+    let seed = core.seed();
     let kind = Kind::BossBar {
         settings: settings.clone(),
         bar: None,
     };
-    add(core, player, vars, 0, kind);
+    // Counted and added under one lock.
+    let mut displays = lock(&core.displays);
+    if displays.running.stacked(player.to_u128()) < BARS_PER_PLAYER {
+        displays.add(seed, player, vars, 0, kind);
+    }
 }
 
 fn step_title(core: &Core, d: &Display, title: &Title) -> Result<bool> {
@@ -166,7 +182,9 @@ fn step_action_bar(core: &Core, d: &Display, bar: &ActionBar) -> Result<bool> {
         }
         return Ok(false);
     }
-    if animated(&bar.text) || d.lived.is_multiple_of(ACTION_BAR_EVERY) {
+    let due = pacing::refresh_due(d.lived, d.phase);
+    // The one that does not move is sent again before it fades.
+    if d.lived == 0 || due || animated(&bar.text) {
         let frame = Frame {
             number: d.lived + 1,
             seed: d.seed,
@@ -176,15 +194,22 @@ fn step_action_bar(core: &Core, d: &Display, bar: &ActionBar) -> Result<bool> {
     Ok(true)
 }
 
-fn color(name: &str) -> BarColor {
+/// The colour of a boss bar; yellow, the default, for a name that is none.
+fn color(core: &Core, name: &str) -> BarColor {
     match name.trim().to_ascii_lowercase().as_str() {
         "pink" => BarColor::Pink,
+        "blue" => BarColor::Blue,
         "red" => BarColor::Red,
         "green" => BarColor::Green,
         "yellow" => BarColor::Yellow,
         "purple" => BarColor::Purple,
         "white" => BarColor::White,
-        _ => BarColor::Blue,
+        _ => {
+            core.warn_once(format!(
+                "boss bar colour '{name}' is unknown; yellow is used"
+            ));
+            BarColor::Yellow
+        }
     }
 }
 
@@ -213,28 +238,34 @@ fn step_boss_bar(
         number: d.lived + 1,
         seed: d.seed,
     };
-    let name = render::text(&settings, &bar_settings.text, &d.vars, frame);
-    let colored = color(&render::word(
-        &settings,
-        &bar_settings.color,
-        &d.vars,
-        frame,
-    ));
+    let name = || render::text(&settings, &bar_settings.text, &d.vars, frame);
+    let colored = || {
+        let word = render::word(&settings, &bar_settings.color, &d.vars, frame);
+        color(core, &word)
+    };
     let progress = bar_settings.fill_mode.progress(d.lived, life);
+    let due = pacing::refresh_due(d.lived, d.phase);
     match bar {
         None => {
-            let shown = BossBar::new(name, progress, colored, style(bar_settings.overlay))?;
+            let style = style(bar_settings.overlay);
+            let shown = BossBar::new(name(), progress, colored(), style)?;
             shown.show(&[d.player])?;
             *bar = Some(shown);
         }
         Some(shown) => {
-            if *shown.name() != name {
-                shown.set_name(name)?;
+            if pacing::renders_again(&bar_settings.text, due) {
+                let name = name();
+                if *shown.name() != name {
+                    shown.set_name(name)?;
+                }
             }
-            if shown.color() != colored {
-                shown.set_color(colored)?;
+            if pacing::renders_again(&bar_settings.color, due) {
+                let colored = colored();
+                if shown.color() != colored {
+                    shown.set_color(colored)?;
+                }
             }
-            if (shown.progress() - progress).abs() > f32::EPSILON {
+            if pacing::bar_pixel(shown.progress()) != pacing::bar_pixel(progress) {
                 shown.set_progress(progress)?;
             }
         }
@@ -244,6 +275,9 @@ fn step_boss_bar(
 
 /// Shows the next frame; `false` when the display is over.
 fn step(core: &Core, d: &mut Display) -> bool {
+    if pacing::refresh_due(d.lived, d.phase) {
+        d.vars.forget();
+    }
     let mut kind = std::mem::replace(&mut d.kind, Kind::Title(Title::default()));
     let result = match &mut kind {
         Kind::Title(title) => step_title(core, d, title),
@@ -270,10 +304,7 @@ fn remove_bar(d: &mut Display) {
 
 /// One tick of every display.
 pub fn tick(core: &Core) {
-    let running = std::mem::take(&mut lock(&core.displays).running);
-    if running.is_empty() {
-        return;
-    }
+    let running = lock(&core.displays).running.take();
     let mut kept = Vec::with_capacity(running.len());
     for mut display in running {
         if !lock(&core.displays).current(&display) {
@@ -283,27 +314,19 @@ pub fn tick(core: &Core) {
             kept.push(display);
         }
     }
-    let mut displays = lock(&core.displays);
-    // What was added during the step comes after what was there.
-    kept.append(&mut displays.running);
-    displays.running = kept;
+    // Ended on another thread during the step.
+    let ended = lock(&core.displays).running.finish(kept);
+    ended.into_iter().for_each(|mut d| remove_bar(&mut d));
 }
 
 /// Ends what a player sees; with `None` everything (the plugin stops).
 pub fn clear(core: &Core, player: Option<Uuid>) {
-    let mut taken = std::mem::take(&mut lock(&core.displays).running);
-    let mut kept = Vec::new();
-    for mut display in taken.drain(..) {
-        if player.is_none_or(|p| p.to_u128() == display.player.to_u128()) {
-            remove_bar(&mut display);
-        } else {
-            kept.push(display);
+    let ended = {
+        let mut displays = lock(&core.displays);
+        if let Some(player) = player {
+            displays.latest.retain(|(p, _), _| *p != player.to_u128());
         }
-    }
-    let mut displays = lock(&core.displays);
-    kept.append(&mut displays.running);
-    displays.running = kept;
-    if let Some(player) = player {
-        displays.latest.retain(|(p, _), _| *p != player.to_u128());
-    }
+        displays.running.end(player.map(Uuid::to_u128))
+    };
+    ended.into_iter().for_each(|mut d| remove_bar(&mut d));
 }

@@ -11,7 +11,8 @@ with examples.
 - Kind: native (Rust)
 - Oldest Soulshale release supported: `v0.1.0-beta.39+mc26.4.1` (the SDK is pinned to it in
   `Cargo.toml`)
-- Build: `cargo build --release`; `scripts/package.sh` writes the `.soul` package
+- Build: `cargo build --release`; `scripts/package.sh` writes the `.soul` package (with
+  cargo-zigbuild and zig on the `PATH` for glibc 2.28)
 - Test: `cargo test` for the logic; on a local server with
   [soulshale-bots](https://github.com/hthoene/soulshale-bots), with soulshale-placeholders
   installed and players in two worlds

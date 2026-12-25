@@ -63,8 +63,16 @@ fn has_placeholder(line: &str) -> bool {
         .any(|p| p.contains('_') && !p.chars().any(char::is_whitespace))
 }
 
-/// The line to run, without a leading `/`.
-pub fn prepare(command: &str, subject: Option<Subject<'_>>) -> Result<String, Refused> {
+/// Values of texts that are not put into commands, besides the operator's own.
+const TEXT_ONLY: &[&str] = &["online", "max"];
+
+/// The line to run, without a leading `/`. `own` are the names of the operator's own
+/// placeholders. Other braces, as NBT has them, stay.
+pub fn prepare<'a>(
+    command: &str,
+    subject: Option<Subject<'_>>,
+    own: impl IntoIterator<Item = &'a str>,
+) -> Result<String, Refused> {
     let mut line = command.trim().trim_start_matches('/').to_owned();
     if line.is_empty() || line.chars().any(char::is_control) {
         return Err(Refused::Line);
@@ -85,7 +93,9 @@ pub fn prepare(command: &str, subject: Option<Subject<'_>>) -> Result<String, Re
     for (a, b) in tokens {
         rest = rest.replace(a, "").replace(b, "");
     }
-    if has_placeholder(&rest) {
+    let braced = own.into_iter().chain(TEXT_ONLY.iter().copied());
+    let mut braced = braced.map(|name| format!("{{{name}}}"));
+    if has_placeholder(&rest) || braced.any(|name| rest.contains(&name)) {
         return Err(Refused::Placeholder);
     }
     if named.iter().any(|n| *n) {
@@ -103,7 +113,11 @@ pub fn prepare(command: &str, subject: Option<Subject<'_>>) -> Result<String, Re
 
 #[cfg(test)]
 mod tests {
-    use super::{Refused, Subject, prepare};
+    use super::{Refused, Subject};
+
+    fn prepare(command: &str, subject: Option<Subject<'_>>) -> Result<String, Refused> {
+        super::prepare(command, subject, ["nick", "user"])
+    }
 
     const STEVE: Subject<'_> = Subject {
         name: "Steve",
@@ -151,6 +165,15 @@ mod tests {
             prepare("say %essentials_nickname%", Some(STEVE)),
             Err(Refused::Placeholder)
         );
+        for command in ["say {user}", "say {online}", "say {nick} {max}"] {
+            assert_eq!(
+                prepare(command, Some(STEVE)),
+                Err(Refused::Placeholder),
+                "{command}"
+            );
+        }
+        let nbt = "give {player} stick{user:1} {}";
+        assert!(prepare(nbt, Some(STEVE)).is_ok());
         assert_eq!(prepare("say {player}", None), Err(Refused::NoPlayer));
         assert_eq!(prepare(" / ", None), Err(Refused::Line));
         assert_eq!(prepare("say a\nstop", None), Err(Refused::Line));

@@ -32,8 +32,11 @@ config and it does not come back.
 | `[random-join-configs]`, `[random-quit-configs]` | empty | Weighted lists, see below |
 
 A random list names join configs with their weight. A player with
-`soulannounce.randomjoin.seasonal` gets one of them per join, and still needs that config's
-`soulannounce.join.<config>`:
+`soulannounce.randomjoin.seasonal` gets exactly one of them per join, once, and needs no
+`soulannounce.join.<config>` for it. The other configs of the list are not sent to that player,
+even with their permission; configs outside the list are sent as usual. A name without a file is
+left out of the list and named in the server log. `soulannounce.randomquit.<list>` works the
+same when leaving:
 
 ```toml
 [random-join-configs]
@@ -86,7 +89,13 @@ Timed announcements pause while the server sleeps.
 The others are told five ticks after the join, so that a vanish plugin has hidden the player by
 then. A player who leaves before that is announced neither way.
 
-`first-join.toml` has the same format.
+`first-join.toml` has the same format. When a player leaves (or the server stops) before the
+others were told of the first join, the next join counts as the first one again, so that its
+messages and commands are not lost.
+
+When a join and quit config or `first-join.toml` cannot be read at the start, it is left out and
+named in the log. Until a reload succeeds, the server's own join and leave messages then stay for
+everyone who gets no own one, except for players hidden from someone.
 
 ## Displays
 
@@ -102,6 +111,8 @@ Each takes a table. Longest duration: 3600 seconds.
 - Boss bar colours: `pink`, `blue`, `red`, `green`, `yellow`, `purple`, `white`. Overlays:
   `progress`, `notched_6`, `notched_10`, `notched_12`, `notched_20`. Fill modes: `drain`,
   `fill`, `full`, `empty`.
+- An unknown boss bar colour is named in the log and `yellow` is used; the same goes for
+  `[look] color` and `#ffb347`.
 - Toast frames: `goal`, `task`, `challenge`.
 - A new title or action bar replaces the one before. A player sees at most four of the plugin's
   boss bars at a time.
@@ -127,6 +138,9 @@ A line that starts with `<center>` is centred in the default chat.
 | `%player_name%` | Name of the player, as AnnouncerPlus configs write it |
 | `%plugin_name%` | A placeholder of another plugin |
 
+A title, action bar or boss bar asks for the values again once per second, not in every frame of
+an animation. So a slow placeholder of another plugin does not slow down every tick.
+
 Values are inserted as plain text of at most 256 characters: legacy colour codes are removed and
 MiniMessage tags in them show as typed. Inside the command of a click event only letters,
 digits, `_`, `.` and `-` of a value are kept. An unknown placeholder stays as written.
@@ -150,7 +164,9 @@ shows its first frame. `ticks` is how long one step takes.
 Console commands run with every right. Therefore:
 
 - Only `{player}`, `{uuid}` and `{world}` are filled in (also written `%player_name%`,
-  `%player_uuid%`, `%player_world%`). A command with another placeholder is not run.
+  `%player_uuid%`, `%player_world%`). A command with another placeholder (`%plugin_name%`,
+  `{online}`, `{max}` or one of your own such as `{nick}`) is not run. Other braces, as NBT has
+  them, stay as written.
 - `{player}` is only filled in when the name is 1 to 16 letters, digits or `_`. Use `{uuid}`
   where a command accepts it.
 - `commands` of a message config run once per message and name no player.
@@ -162,4 +178,5 @@ A command that is not run is named once in the server log with the reason.
 
 To change the plugin's messages, copy the keys you want from the package's
 `lang/en_us.json` into `plugins/soulannounce/lang/<locale>.json` and run
-`/soulannounce reload`.
+`/soulannounce reload`. A removed key or file gets the package's text
+again.

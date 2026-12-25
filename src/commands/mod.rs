@@ -51,8 +51,8 @@ fn matching(all: impl IntoIterator<Item = String>, request: &SuggestRequest<'_>)
         .collect()
 }
 
-/// The players the sender may see among `players`.
-fn visible(sender: Option<Uuid>, players: Vec<Uuid>) -> Result<Vec<Uuid>> {
+/// How many of `players` the sender may see: the only number a command tells.
+fn visible(sender: Option<Uuid>, players: &[Uuid]) -> Result<usize> {
     let hidden: HashSet<u128> = match sender {
         Some(viewer) => Player::new(viewer)
             .hidden()?
@@ -62,9 +62,9 @@ fn visible(sender: Option<Uuid>, players: Vec<Uuid>) -> Result<Vec<Uuid>> {
         None => HashSet::new(),
     };
     Ok(players
-        .into_iter()
+        .iter()
         .filter(|p| !hidden.contains(&p.to_u128()))
-        .collect())
+        .count())
 }
 
 /// `all` and the dimensions, as `broadcast` takes them.

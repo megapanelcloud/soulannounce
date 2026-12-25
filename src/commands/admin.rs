@@ -106,13 +106,19 @@ fn about(this: &SoulAnnounce, _: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> 
 
 /// Reads the files again; on any problem the running settings stay.
 fn apply(core: &Core) -> std::result::Result<(), Vec<String>> {
-    let (settings, problems) = storage::load(&core.dir).map_err(|e| vec![e])?;
+    let (mut settings, mut problems) = storage::load(&core.dir).map_err(|e| vec![e])?;
+    for (locale, text) in storage::own_texts(&core.dir) {
+        problems.extend(text.err().map(|e| format!("lang/{locale}.json: {e}")));
+    }
     if !problems.is_empty() {
         return Err(problems);
     }
     register_permissions(&settings).map_err(|e| vec![e.to_string()])?;
+    for warning in settings.check() {
+        soulshale_plugin::warn!("{warning}");
+    }
     core.replace(settings);
-    Ok(())
+    messages::load_texts(&core.dir).map_err(|e| vec![e.to_string()])
 }
 
 fn reload(this: &SoulAnnounce, _: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {

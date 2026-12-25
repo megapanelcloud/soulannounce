@@ -25,8 +25,8 @@ prefix = "Announce"
 color = "#ffb347"
 
 # Randomised join and quit configs. A player with the permission
-# soulannounce.randomjoin.<name> gets one of the listed configs, picked by weight
-# (and still needs that config's soulannounce.join.<config> permission). Example:
+# soulannounce.randomjoin.<name> gets exactly one of the listed configs, picked by
+# weight, without needing that config's own permission. Example:
 #
 # [random-join-configs]
 # seasonal = [
