@@ -104,6 +104,11 @@ everyone who gets no own one, except for players hidden from someone. In that st
 plugin that hides a player only after the join and keeps the server's message does not stop
 that message: everyone sees it, as without SoulAnnounce.
 
+A first join while `first-join.toml` cannot be read does not count as done, when
+`first-join-config-enabled` is true. Such a player gets no other join config either. After a
+successful reload, the next join of that player counts as the first one, and its messages and
+commands run, once.
+
 ## Displays
 
 Each takes a table. Longest duration: 3600 seconds.

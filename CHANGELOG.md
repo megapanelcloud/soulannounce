@@ -2,6 +2,16 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.3] - 2026-12-25
+
+### Fixed
+
+- A first join while `first-join.toml` cannot be read no longer counts as done, so new players no
+  longer miss its messages and commands. They come with the player's next join after the file is
+  fixed and reloaded.
+- `broadcast` to a world no longer answers that there is no such world while somebody is joining.
+  A player who is still joining is left out.
+
 ## [0.1.2] - 2026-12-25
 
 ### Fixed

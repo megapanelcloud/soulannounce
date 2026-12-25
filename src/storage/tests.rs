@@ -64,3 +64,22 @@ fn reads_the_operators_language_files() {
     assert_eq!(own_texts(&dir), [("fr".to_owned(), Ok("{}".to_owned()))]);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn an_unreadable_first_join_file_is_told_apart_from_an_empty_one() {
+    let dir = folder("first-join");
+    write_defaults(&dir).unwrap();
+    fs::write(dir.join("first-join.toml"), "[join").unwrap();
+    let (settings, problems) = load(&dir).unwrap();
+    assert_eq!(settings.first_join, None);
+    assert!(settings.broken);
+    assert!(
+        problems[0].starts_with("first-join.toml: line 1"),
+        "{problems:?}"
+    );
+    fs::write(dir.join("first-join.toml"), "").unwrap();
+    let (settings, problems) = load(&dir).unwrap();
+    assert_eq!(problems, Vec::<String>::new());
+    assert!(settings.first_join.is_some());
+    fs::remove_dir_all(dir).unwrap();
+}

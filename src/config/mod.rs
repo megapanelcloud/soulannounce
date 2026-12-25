@@ -56,7 +56,8 @@ impl From<Who> for Default_ {
 #[derive(Debug, Default)]
 pub struct Settings {
     pub main: MainFile,
-    pub first_join: JoinFile,
+    /// `None` while `first-join.toml` cannot be read.
+    pub first_join: Option<JoinFile>,
     pub messages: BTreeMap<String, MessageFile>,
     pub joins: BTreeMap<String, JoinFile>,
     /// A join and quit config could not be read.

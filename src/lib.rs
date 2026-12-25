@@ -31,6 +31,12 @@ impl ConcurrentPlugin for SoulAnnounce {
         for problem in problems {
             soulshale_plugin::error!("{problem}; the file is left out");
         }
+        if settings.main.first_join_config_enabled && settings.first_join.is_none() {
+            soulshale_plugin::error!(
+                "First joins wait for first-join.toml: fix it and run /soulannounce reload, then \
+                 its messages and commands come with a new player's next join"
+            );
+        }
         for warning in settings.check() {
             soulshale_plugin::warn!("{warning}");
         }

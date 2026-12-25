@@ -73,7 +73,9 @@ impl Settings {
         let join = |at: &str, file: &mut JoinFile, out: &mut Vec<String>| {
             bar(at, file.join.boss_bar.as_mut(), out);
         };
-        join("first-join.toml [join]", &mut self.first_join, &mut out);
+        if let Some(file) = &mut self.first_join {
+            join("first-join.toml [join]", file, &mut out);
+        }
         for (name, file) in &mut self.joins {
             let at = format!("join-quit-configs/{name}.toml [join]");
             join(&at, file, &mut out);

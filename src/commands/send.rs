@@ -16,6 +16,7 @@ use crate::config::{ActionBar, BossBar, Elements, Title, Toast};
 use crate::core::Core;
 use crate::game::deliver;
 use crate::logic::answer::{Answer, answer};
+use crate::logic::roster;
 use crate::messages::{self, player_of};
 use crate::render::Vars;
 
@@ -107,27 +108,27 @@ fn boss_bar_content(inv: &Invocation<'_>) -> Option<Content> {
     ))))
 }
 
-/// Who a command reaches, those the sender cannot see included.
-fn targets(prefix: &str, inv: &Invocation<'_>) -> Result<Vec<Uuid>> {
+/// Who a command reaches, those the sender cannot see included; `None` when there is no
+/// world of the typed name.
+fn targets(prefix: &str, inv: &Invocation<'_>) -> Result<Option<Vec<Uuid>>> {
     match prefix {
-        "parse" => Ok(player_of(inv).into_iter().collect()),
-        "send" => Ok(inv.players("players")),
+        "parse" => Ok(Some(player_of(inv).into_iter().collect())),
+        "send" => Ok(Some(inv.players("players"))),
         _ => {
             let typed = text(inv, "world");
-            let everyone: Vec<Uuid> = Player::online()?.into_iter().map(|p| p.uuid()).collect();
+            let everyone = Player::online()?.into_iter().map(|p| p.uuid());
             let short = typed.strip_prefix("minecraft:").unwrap_or(&typed);
             if short == "all" {
-                return Ok(everyone);
+                return Ok(Some(everyone.collect()));
             }
-            let world = World::find(&typed).or_else(|_| World::find(short))?;
-            let mut there = Vec::new();
-            for player in everyone {
-                let at = Player::new(player).position()?.world;
-                if (at.index, at.generation) == (world.0.index, world.0.generation) {
-                    there.push(player);
-                }
-            }
-            Ok(there)
+            let Ok(world) = World::find(&typed).or_else(|_| World::find(short)) else {
+                return Ok(None);
+            };
+            let there = (world.0.index, world.0.generation);
+            Ok(Some(roster::in_world(everyone, &there, |player| {
+                let at = Player::new(player).position().ok()?.world;
+                Some((at.index, at.generation))
+            })))
         }
     }
 }
@@ -157,12 +158,9 @@ fn run(
         messages::send(&look, sender, "error.players-only", &[]);
         return Ok(0);
     }
-    let targets = match targets(prefix, inv) {
-        Ok(targets) => targets,
-        Err(_) => {
-            messages::send(&look, sender, "error.no-world", &[&text(inv, "world")]);
-            return Ok(0);
-        }
+    let Some(targets) = targets(prefix, inv)? else {
+        messages::send(&look, sender, "error.no-world", &[&text(inv, "world")]);
+        return Ok(0);
     };
     let seen = visible(sender, &targets)?;
     if let Some(content) = &content {

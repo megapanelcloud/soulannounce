@@ -36,7 +36,7 @@ pub enum Chosen {
 impl Chosen {
     fn file<'a>(&self, settings: &'a Settings) -> Option<&'a JoinFile> {
         match self {
-            Chosen::FirstJoin => Some(&settings.first_join),
+            Chosen::FirstJoin => settings.first_join.as_ref(),
             Chosen::Named(name) => settings.joins.get(name),
         }
     }
@@ -176,7 +176,7 @@ fn announce_join(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, number: u64) -> 
             commands::as_player(core, ctx, &file.join.as_player_commands, target);
         }
     }
-    if pending.chosen.contains(&Chosen::FirstJoin) {
+    if finishes_first_join(&settings, &pending.chosen) {
         first_join_done(ctx, player)?;
     }
     Ok(())
@@ -186,6 +186,12 @@ fn announce_join(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, number: u64) -> 
 /// life, so also for a player somebody cannot see: any viewer can hide any player.
 fn runs_commands(chosen: &Chosen, hidden: bool) -> bool {
     *chosen == Chosen::FirstJoin || !hidden
+}
+
+/// Whether a join with these configs was the first one for good. Not while `first-join.toml`
+/// cannot be read: nothing of it ran, so it stays due.
+fn finishes_first_join(settings: &Settings, chosen: &[Chosen]) -> bool {
+    chosen.contains(&Chosen::FirstJoin) && Chosen::FirstJoin.file(settings).is_some()
 }
 
 /// Notes that the first join is over, only after its commands ran: until then the next join

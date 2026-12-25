@@ -1,4 +1,4 @@
-use super::{Chosen, chosen, replaces_message, runs_commands};
+use super::{Chosen, chosen, finishes_first_join, replaces_message, runs_commands};
 use crate::config::{JoinFile, Settings, Weighted};
 use crate::logic::rng::Rng;
 
@@ -72,4 +72,14 @@ fn a_hidden_player_keeps_only_the_commands_of_the_first_join() {
     let named = Chosen::Named("vip".to_owned());
     assert!(!runs_commands(&named, true));
     assert!(runs_commands(&named, false));
+}
+
+#[test]
+fn a_first_join_stays_due_while_its_file_cannot_be_read() {
+    let mut settings = settings();
+    assert!(!finishes_first_join(&settings, &[Chosen::FirstJoin]));
+    // A readable file without any command finishes it too.
+    settings.first_join = Some(JoinFile::default());
+    assert!(finishes_first_join(&settings, &[Chosen::FirstJoin]));
+    assert!(!finishes_first_join(&settings, &named(&["default"])));
 }

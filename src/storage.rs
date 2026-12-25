@@ -112,10 +112,9 @@ pub fn load(dir: &Path) -> Result<(Settings, Vec<String>), String> {
     let main = read(&dir.join("config.toml")).map_err(|e| format!("config.toml: {e}"))?;
     let messages = read_folder(dir, MESSAGE_CONFIGS, &mut problems);
     let before = problems.len();
-    let first_join = read(&dir.join("first-join.toml")).unwrap_or_else(|e| {
-        problems.push(format!("first-join.toml: {e}"));
-        Default::default()
-    });
+    let first_join = read(&dir.join("first-join.toml"))
+        .map_err(|e| problems.push(format!("first-join.toml: {e}")))
+        .ok();
     let joins = read_folder(dir, JOIN_QUIT_CONFIGS, &mut problems);
     let broken = problems.len() > before;
     let settings = Settings {
